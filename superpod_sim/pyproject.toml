@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "superpod-sim"
+version = "0.0.2"
+description = "Deterministic resource and fabric simulation for supernode research"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+package-dir = {"superpod_sim" = "."}
+packages = [
+    "superpod_sim.consistency",
+    "superpod_sim.experiments",
+    "superpod_sim.fabric",
+    "superpod_sim.frozen",
+    "superpod_sim.metrics",
+    "superpod_sim.params",
+    "superpod_sim.policies",
+    "superpod_sim.runtime",
+    "superpod_sim.simkernel",
+    "superpod_sim.topology",
+    "superpod_sim.truthstate",
+    "superpod_sim.workload",
+]
+
+[tool.setuptools.package-data]
+"superpod_sim.params" = ["*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

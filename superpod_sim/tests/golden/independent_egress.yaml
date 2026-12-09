@@ -1,0 +1,9 @@
+# Both flows always see 100 GB/s; each needs 10 ms after its own arrival.
+id: independent_egress
+startup_ns: 0
+capacities_Bps: {egress0: 100000000000, egress1: 100000000000}
+flows:
+  - {id: a, start_ns: 0, bytes: 1000000000, weight: 1, path: [egress0]}
+  - {id: b, start_ns: 5000000, bytes: 1000000000, weight: 1, path: [egress1]}
+expected_completion_ns: {a: 10000000, b: 15000000}
+expected_bytes_by_resource: {egress0: 1000000000, egress1: 1000000000}
