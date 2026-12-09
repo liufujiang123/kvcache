@@ -200,7 +200,8 @@ def test_v1_policy_action_signatures():
 def test_completion_observation_has_no_predicted_time_or_extra_variant():
     assert_immutable_shape(api.Pending, {})
     assert_immutable_shape(api.Completed, {"tick_ns": int})
-    assert api.FenceStatus == api.Pending | api.Completed
+    assert api.FenceState == api.Pending | api.Completed
+    assert not hasattr(api, "FenceStatus")
     assert api.CompletionCallback == Callable[[int], None]
     pending = api.Pending()
     assert not hasattr(pending, "tick_ns")

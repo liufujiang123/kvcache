@@ -41,13 +41,20 @@ class EventKey:
 
 
 class OperationKind(Enum):
+    """Operation kinds recorded in the event log.
+
+    ``FENCE`` is an event-log operation record kind, not a runtime API.
+    Query completion with ``EngineAPI.FenceState`` and subscribe with
+    ``EngineAPI.OnComplete``. Neither API is the ``FENCE`` record kind.
+    """
+
     CPU_TASK = "CpuTask"
     OP = "Op"
     COPY = "Copy"
     COLLECTIVE = "Collective"
     ALLOC = "Alloc"
     FREE = "Free"
-    FENCE = "Fence"  # Event descriptor, not an EngineAPI method.
+    FENCE = "Fence"
     PUBLISH = "Publish"
     COMMIT = "Commit"
     ABORT = "Abort"
@@ -120,7 +127,7 @@ class Completed:
     tick_ns: int
 
 
-FenceStatus: TypeAlias = Pending | Completed
+FenceState: TypeAlias = Pending | Completed
 CompletionCallback: TypeAlias = Callable[[int], None]
 
 
@@ -246,7 +253,7 @@ class EngineAPI(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def FenceState(self, h: CopyHandle) -> FenceStatus:
+    def FenceState(self, h: CopyHandle) -> FenceState:
         """Return Pending or Completed(actual tick); never predict completion."""
         raise NotImplementedError
 

@@ -30,7 +30,7 @@ python -m pytest -q superpod_sim/tests
 | B0-04 | T1-confirmed | Deterministic virtual CPU cost only in canonical events; real wall time is diagnostic and the throughput-of-simulation gate is later P1. |
 | B0-05 | T1-confirmed | OnComplete and FenceState; only COMPLETED carries the actual tick. Publish before completion violates the contract. |
 | B0-06 | T1-confirmed | Four durable states; transfer-in-flight and lease count orthogonal, with generation-safe release deferred to P3. |
-| B0-07 | T1-confirmed | Complete signatures, fields, units and visibility supplied for review; runtime not started by publishing the table. |
+| B0-07 | T1-confirmed | Complete signatures, fields, units and visibility signed off at T1; no runtime implementation in P0. |
 | B0-08 | T1-confirmed | One copy entry point, with seven explicitly enumerated fields; the fabric issues route tokens, the engine validates them, policies cannot supply raw paths. |
 | B0-09 | T1-confirmed | Field authorization applies to every policy argument, not just views; runtime enforcement/staticcheck are later stages. |
 
@@ -39,6 +39,14 @@ checklist shorthand “六字段”. The legacy `Fence(h) -> int` stub is retain
 in the [P0 draft revision](https://github.com/liufujiang123/kvcache/blob/1cdd711ea4af6579e06b830778be1ed70ea3df3c/superpod_sim/frozen/engine_api.py),
 not as a v1.0 execution method. This review adds no executable kernel, and
 the original v0.9 inputs were not edited.
+
+## P1 / P4 移交（不属 P0 实现）
+
+| ID | 负责阶段 | 移交约定 |
+|---|---|---|
+| C1 | P1 + P4 | 联合定义 `TransferPlan` / `ReclaimPlan` 的 payload；条目只引用 `route_token`，不携带原始路径。 |
+| C2 | P1 | 开工首周确定主动取消在途 copy 的语义，并写入偏差清单。 |
+| C3 | P4 | 档位降级按“子类合法、语义越权”处理，staticcheck 按策略声明的档位检查。 |
 
 ## T1 裁定原文
 
