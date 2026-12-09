@@ -1,9 +1,9 @@
-# Superpod simulator: P0 contracts
+# Superpod simulator: P0 contract v1.0
 
-This directory is the scaffold for a request/flow-level discrete-event
-simulator. It contains typed interfaces, a synthetic 4-NPU profile, and
-hand-derived expected results. It cannot run a simulation yet. No physical
-bandwidth, latency, or optimization gain has been measured here.
+This directory contains typed API stubs, a synthetic four-NPU lab profile, and
+hand-derived golden fixtures. It does not implement the event loop, bandwidth
+solver, runtime policy sandbox, or a hardware benchmark. The P1 and P2
+implementation is not part of this review.
 
 From the repository root, with Python 3.11 or newer:
 
@@ -12,53 +12,58 @@ python -m pip install -e './superpod_sim[test]'
 python -m pytest -q superpod_sim/tests
 ```
 
-- `frozen/views.py`: exact policy tier projection (L0–L3), immutable
-  observations tagged with a window and generation, no future trace fields.
-- `frozen/engine_api.py`: abstract API and event keys, not an engine.
-- `params/lab4.yaml`: synthetic dual-NUMA, 4-NPU, dual-UB-plane profile.
-  Hardware peak references are isolated from the assumed service parameters.
-- `tests/golden/`: hand-derived cases in integer nanoseconds and decimal
-  bytes/second. Tests validate the fixtures without solving flow contention.
+- `frozen/views.py`: versioned read-only L0–L3 observation contracts.
+- `frozen/engine_api.py`: abstract operations and strategy contracts, including
+  the completion notification and fence-state query.
+- `params/lab4.yaml` and `tests/golden/`: synthetic inputs and analytical
+  expected values, not simulated or measured hardware performance.
+- `tests/test_contract_diff.py`: independent literal projection of the v1.0
+  decision into Python types and signatures, not a byte comparison of prose.
 
-## 偏差清单 / T1 decisions pending
+## T1 disposition register
 
-- **B0-01 — Weighted max-min wording.** A weighted throughput sum objective
-  can starve flows. For P1, propose lexicographic maximization of the
-  nondecreasing normalized rate vector `x_f / w_f` subject to `A x <= C`,
-  using weighted progressive filling. Resource fairness and golden expectations
-  depend on this distinction. Confirm this, not a weighted-sum LP.
-- **B0-02 — Allocation and DMA.** Capacity-only allocation reserves bytes, not
-  DMA descriptors. A separately launched copy must earn a descriptor and obey
-  its own dependencies. This resolves the draft's contradictory allocation
-  wording and avoids tying up an unused transfer slot. Confirm for P1.
-- **B0-03 — Same-tick order.** Treat completion/release as one phase before
-  admission, decision, and launch. New events must not rewind to an earlier
-  phase of the current tick. For zero-duration operations, explicitly settle
-  eligible no-op work in-place or advance a resource-consuming operation by
-  one tick; do not silently run a past phase. Confirm before queue implementation.
-- **B0-04 — Real vs virtual CPU cost.** Seeded replays must charge virtual
-  CPU time from a fixed cost model/profile. Real wall-clock measurements are
-  diagnostic and kept outside canonical event records; the 10x scalability
-  target is a separate wall-clock benchmark, not a P0 result. Confirm separation.
-- **B0-05 — Fence observability.** `Fence(h) -> int` refers to the observed
-  completion tick. A future tick is not stable as contention evolves. Confirm
-  the pre-completion convention (e.g. register a dependency/callback, or query
-  a pending/completed status); the draft method shape is retained in P0.
-- **B0-06 — State vs pinning.** A ready object may be pinned while a copy is
-  in-flight. Model pins/leases separately from durable object lifecycle, with
-  generation-safe release. Confirm for P3; no TruthState is implemented here.
-- **B0-07 — Signature concretization.** The draft enumerates semantic fields,
-  not machine-readable Python signatures for every record. P0 assigns typed
-  observation shapes and units, names concrete primitive types, and leaves
-  unspecified policy payloads opaque. Confirm these projections and the
-  allocation handle return before future implementations depend on them.
-- **B0-08 — Transfer routing and modes.** The resource-level `Copy` needs
-  `path` and `mode`, but the frozen five-field `CopyAsync` plan does not carry
-  them. Keep that draft shape in P0. Before pluggable placement, approve an
-  engine-validated route token and access mode at the unique copy entry point;
-  do not guess them or add a second transfer path that bypasses validation.
-- **B0-09 — Policy argument visibility.** Tier authorization must also apply
-  to arguments outside `views`, including route candidates, ready bundles,
-  request data, and deadlines. They must be read-only, authorized projections
-  with no extra global metadata or future events. Keep the opaque P0 types;
-  confirm per-tier projections before passing concrete objects to policies.
+| ID | Status | Operational decision |
+|---|---|---|
+| B0-01 | T1-confirmed | Weighted progressive filling, lexicographic max-min over normalized rates, not a weighted-sum LP. Existing flow goldens unchanged. |
+| B0-02 | T1-confirmed | Separate byte reservation including pin constraints from transfer launch descriptor acquisition. |
+| B0-03 | T1-confirmed | Same-tick completion/release first, no phase rewind; inert zero-duration operations may settle in place, resource-consuming ones advance one tick. |
+| B0-04 | T1-confirmed | Deterministic virtual CPU cost only in canonical events; real wall time is diagnostic and the throughput-of-simulation gate is later P1. |
+| B0-05 | T1-confirmed | OnComplete and FenceState; only COMPLETED carries the actual tick. Publish before completion violates the contract. |
+| B0-06 | T1-confirmed | Four durable states; transfer-in-flight and lease count orthogonal, with generation-safe release deferred to P3. |
+| B0-07 | T1-confirmed | Complete signatures, fields, units and visibility supplied for review; runtime not started by publishing the table. |
+| B0-08 | T1-confirmed | One copy entry point, with seven explicitly enumerated fields; the fabric issues route tokens, the engine validates them, policies cannot supply raw paths. |
+| B0-09 | T1-confirmed | Field authorization applies to every policy argument, not just views; runtime enforcement/staticcheck are later stages. |
+
+The explicitly enumerated seven CopyPlan fields take precedence over the
+checklist shorthand “六字段”. The legacy `Fence(h) -> int` stub is retained
+in the [P0 draft revision](https://github.com/liufujiang123/kvcache/blob/1cdd711ea4af6579e06b830778be1ed70ea3df3c/superpod_sim/frozen/engine_api.py),
+not as a v1.0 execution method. This review adds no executable kernel, and
+the original v0.9 inputs were not edited.
+
+## T1 裁定原文
+
+**T1 裁定：9 项全部按你提案确认，其中 B0-01/02/05/06/08/09 按此措辞定稿。逐条结论：**
+
+
+
+B0-01 确认。公平目标 = 字典序最大化归一化速率向量 x_f/w_f，算法为加权渐进填充，非加权和 LP。golden 双流等权用例期望值不变，勿改。\
+&#x20;B0-02 确认。Alloc 仅预留字节容量（含固定页约束）；描述符在 CopyAsync 启动时竞争获取并受该 copy 自身依赖约束；槽位不足时 copy 排队，不预占、不阻塞分配路径。\
+&#x20;B0-03 确认。同 tick 单 COMPLETE/RELEASE 阶段先于 ADMISSION/DECISION/LAUNCH；新事件不得回退至本 tick 更早阶段；零时长操作：无副作用 no-op 就地 settle，耗资源操作推进 1 tick，禁止静默运行已过阶段。\
+&#x20;B0-04 确认。种子回放 CPU 成本只走固定成本模型/参数；wall-clock 实测仅诊断、不进 canonical 事件记录；10× 可扩性目标属于 P1 的独立 wall-clock 基准。\
+&#x20;B0-05 确认。API 改为 `OnComplete(h, cb)` + `FenceState(h) -> PENDING | COMPLETED(tick_ns)`，完成前不暴露 tick；不变量表述改为"complete 前 Publish 即违例"。草稿 `Fence(h)` 形状仅保留在 P0 契约桩中。\
+&#x20;B0-06 确认（P3 落地，P0 不实现）。持久生命周期 = reserved/writing/ready/tombstone 四态；in-flight 为传输作用域标志、pinned 为租约计数，均正交于生命周期；释放代际安全，旧代租约不得解除新代对象。\
+&#x20;B0-07 照办。请输出 `frozen/views.py` 与 `frozen/engine_api.py` 的完整签名表，这是 T1 签核的最后一项，签核后放行 P1/P2。\
+&#x20;B0-08 确认。`CopyAsync` plan = `{src, dst, bytes, priority, cancel_on, route_token, mode}`；route_token 由 fabric 层签发、引擎在唯一入口校验；策略只持 token、不构造原始路径；不得出现绕过校验的第二搬运入口。\
+&#x20;B0-09 确认。档位授权覆盖全部策略实参（routes / ready_bundles / 请求数据 / deadlines），均为只读授权投影，不带额外全局元数据、不含未来事件；staticcheck 对参数投影与 views 字段同规格越权检查。
+
+
+
+**执行清单（做完即收口，P0 到此结束）：**
+
+1. 将 `frozen/*.py` 契约桩同步到上述决定（OnComplete/FenceState、六字段 plan、四态+正交标志注释、Alloc 仅字节语义、渐进填充的公平定义注释）；
+2. 契约 diff 测试更新为对 v1.0 裁定，CI 全绿；
+3. 输出两份 .py 的完整签名表（含字段单位与类型），作为交付物附在回报里；
+4. 仓库偏差文档中 B0-01\~09 全部标 "T1-confirmed"，附本裁定原文；
+5. 不写内核实现（P1 范围），交付物不出 P0 文件清单。
+
+回报格式同上次：闸门状态 + 偏差条数 + 本代理实际 token 消耗。

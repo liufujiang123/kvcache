@@ -1,13 +1,13 @@
-"""Compare contracts to an independent projection of the v0.9 draft.
+"""Static comparison against independent P0 v1.0 T1-confirmed shapes.
 
-The signed Markdown lists semantic fields, not Python names or types. The
-expected literals here pin the P0 projection; they are not generated from
-the code under test and must be reviewed if either side changes.
+The ruling and design specify semantic access and units. These literals pin
+the authorized Python projection of both views and all non-view inputs.
+They are not generated from the contracts under test.
 """
 
 from dataclasses import FrozenInstanceError, fields, is_dataclass
 from inspect import Parameter, isabstract, signature
-from typing import get_type_hints
+from typing import Callable, get_type_hints
 
 import pytest
 
@@ -68,6 +68,7 @@ VIEW_SUPPORT = [
 def assert_immutable_shape(record, annotations):
     assert is_dataclass(record)
     assert record.__dataclass_params__.frozen
+    assert "__slots__" in record.__dict__
     assert [field.name for field in fields(record)] == list(annotations)
     assert get_type_hints(record) == annotations
 
@@ -101,7 +102,7 @@ def test_lower_view_does_not_expose_higher_tier_fields_or_allow_mutation():
         observed.window.start_ns = 0
 
 
-# Engine draft, "事件与操作" and "传输原语".
+# T1 B0-03 event phases and v1.0 resource/operation types.
 def test_event_key_order_and_operation_contract():
     assert_immutable_shape(api.EventKey, {"tick_ns": int, "phase": api.Phase, "seq": int})
     phases = ["COMPLETE_RELEASE", "ADMISSION", "DECISION", "LAUNCH"]
@@ -125,14 +126,19 @@ def test_event_key_order_and_operation_contract():
     })
 
 
-def test_copy_plan_has_exact_draft_fields():
+def test_copy_plan_has_exact_required_v1_fields():
     assert_immutable_shape(api.CopyPlan, {
         "src": api.EndpointId,
         "dst": api.EndpointId,
         "bytes": int,
         "priority": int,
         "cancel_on": tuple[api.CancellationTrigger, ...],
+        "route_token": api.RouteToken,
+        "mode": api.CopyMode,
     })
+    assert api.RouteToken.__supertype__ is str
+    assert all(p.default is Parameter.empty
+               for p in signature(api.CopyPlan).parameters.values())
 
 
 def assert_method(method, arguments, returns):
@@ -144,23 +150,25 @@ def assert_method(method, arguments, returns):
 
 
 def test_engine_abstract_methods_and_signatures():
-    # The v0.9 Alloc return was unspecified, so the handle is a P0 proposal.
     methods = {
         "CopyAsync": ({"plan": api.CopyPlan}, api.CopyHandle),
-        "Fence": ({"h": api.CopyHandle}, int),
+        "OnComplete": ({"h": api.CopyHandle, "cb": Callable[[int], None]}, type(None)),
+        "FenceState": ({"h": api.CopyHandle}, api.Pending | api.Completed),
         "Publish": ({"handle": api.CopyHandle}, type(None)),
         "Alloc": ({"kind": api.MemoryKind, "bytes": int, "align": int}, api.AllocationHandle),
         "Reclaim": ({"plan": api.ReclaimPlan}, type(None)),
     }
     assert isabstract(api.EngineAPI)
     assert api.EngineAPI.__abstractmethods__ == methods.keys()
+    assert {name for name in vars(api.EngineAPI) if not name.startswith("_")} == methods.keys()
+    assert not hasattr(api.EngineAPI, "Fence")
     for name, (args, result) in methods.items():
         assert_method(getattr(api.EngineAPI, name), args, result)
     with pytest.raises(TypeError):
         api.EngineAPI()
 
 
-def test_draft_policy_action_signatures():
+def test_v1_policy_action_signatures():
     assert_method(
         api.AllocationPolicy.allocate,
         {"demand": api.AllocationDemand, "views": api.View},
@@ -186,3 +194,51 @@ def test_draft_policy_action_signatures():
         },
         api.RestorePlan,
     )
+
+
+
+def test_completion_observation_has_no_predicted_time_or_extra_variant():
+    assert_immutable_shape(api.Pending, {})
+    assert_immutable_shape(api.Completed, {"tick_ns": int})
+    assert api.FenceStatus == api.Pending | api.Completed
+    assert api.CompletionCallback == Callable[[int], None]
+    pending = api.Pending()
+    assert not hasattr(pending, "tick_ns")
+    assert api.Completed(22).tick_ns == 22
+
+
+def test_lifecycle_contains_only_durable_states():
+    assert [state.value for state in api.Lifecycle] == [
+        "reserved", "writing", "ready", "tombstone",
+    ]
+
+
+# T1 B0-09: same exact-field static gate as VIEW_ROWS. In particular, a
+# RouteCandidate is opaque, the current request carries no future lengths,
+# and a ReadyBundle carries no global inventory or routing data.
+POLICY_INPUTS = [
+    (api.AllocationDemand, {"kind": api.MemoryKind, "bytes": int, "align": int}),
+    (api.StateCandidate, {"state_id": str}),
+    (api.StateDeadline, {"state_id": str, "deadline_ns": int}),
+    (api.RouteCandidate, {"route_token": api.RouteToken}),
+    (api.ArrivedRequest, {"request_id": str, "arrival_ns": int, "input_tokens": int}),
+    (api.ReadyBundle, {"bundle_id": str, "prefix_tokens": int}),
+]
+
+
+@pytest.mark.parametrize("record,annotations", POLICY_INPUTS)
+def test_policy_non_view_arguments_match_read_only_allowlists(record, annotations):
+    assert_immutable_shape(record, annotations)
+
+
+def test_policy_arguments_are_value_projections_not_engine_records():
+    route = api.RouteCandidate(api.RouteToken("fabric-issued-test-token"))
+    request = api.ArrivedRequest("arrived", 0, 17)
+    ready = api.ReadyBundle("authorized-ready", 11)
+    assert not hasattr(route, "path")
+    assert not hasattr(request, "output_tokens")
+    assert not hasattr(ready, "global_prefix_index")
+    for projection in (route, request, ready):
+        assert not hasattr(projection, "__dict__")
+    with pytest.raises(FrozenInstanceError):
+        route.route_token = api.RouteToken("other")

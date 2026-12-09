@@ -1,7 +1,10 @@
-"""Immutable policy observations for the v0.9 draft, pending T1 sign-off.
+"""T1-confirmed P0 v1.0 immutable, as-of-now policy observations.
 
-An engine must construct the exact view class authorized for each policy.
-Passing a richer subclass as a poorer tier would leak information.
+Use the exact authorized view class; passing a richer subclass as a poorer
+tier leaks information. The same authorization covers all policy arguments,
+including request data, routes, ready bundles and deadlines. No argument may
+expose future trace events, extra global metadata, or mutable engine objects.
+P0 declares these shapes; it does not implement the runtime issuer.
 """
 
 from __future__ import annotations
@@ -122,6 +125,8 @@ class L0Bare:
 
 @dataclass(frozen=True, slots=True)
 class L1State(L0Bare):
+    """State summaries; reuse distance uses only completed requests."""
+
     state_occupancy: Observed[tuple[StateOccupancy, ...]]
     refcount_summary: Observed[tuple[RefcountBin, ...]]
     checkpoint_positions: Observed[tuple[CheckpointBin, ...]]
@@ -130,6 +135,8 @@ class L1State(L0Bare):
 
 @dataclass(frozen=True, slots=True)
 class L2Traffic(L1State):
+    """Directed traffic and recent conservative bandwidth, not peak specs."""
+
     link_bandwidth: Observed[tuple[LinkBandwidth, ...]]
     traffic_by_plane_direction: Observed[tuple[TrafficBucket, ...]]
     hbm_contention: Observed[tuple[HBMContention, ...]]
@@ -138,6 +145,8 @@ class L2Traffic(L1State):
 
 @dataclass(frozen=True, slots=True)
 class L3Full(L2Traffic):
+    """Authorized prefix/queue summaries and a current estimate of slack."""
+
     global_prefix_index: Observed[tuple[PrefixStatus, ...]]
     pd_instance_load: Observed[tuple[InstanceLoad, ...]]
     slo_slack: Observed[tuple[SLOSlack, ...]]
