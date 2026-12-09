@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "superpod-sim"
+version = "0.0.1"
+description = "P0 API contracts and fixtures for the superpod simulator"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7", "PyYAML>=6"]
+
+[tool.setuptools]
+package-dir = {"superpod_sim" = "."}
+packages = [
+    "superpod_sim.consistency",
+    "superpod_sim.experiments",
+    "superpod_sim.fabric",
+    "superpod_sim.frozen",
+    "superpod_sim.metrics",
+    "superpod_sim.params",
+    "superpod_sim.policies",
+    "superpod_sim.runtime",
+    "superpod_sim.simkernel",
+    "superpod_sim.topology",
+    "superpod_sim.truthstate",
+    "superpod_sim.workload",
+]
+
+[tool.setuptools.package-data]
+"superpod_sim.params" = ["lab4.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
