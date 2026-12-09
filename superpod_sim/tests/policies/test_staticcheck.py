@@ -108,3 +108,43 @@ def test_imported_parent_and_alias_are_checked_against_child_cap(tmp_path):
     assert audit_file(child)
     child.write_text(child.read_text() + " def allocate(self,demand,views): return views.free_pages.value\n")
     assert not audit_file(child)
+
+
+@pytest.mark.parametrize("source", [
+    "t=routes[0].route_token\npick=lambda: t.split(':')[0]\nreturn pick()",
+    "pick=lambda: t[:2]\nt=routes[0].route_token\nalias=pick\nreturn alias()",
+    "pick=lambda probe=routes[0].route_token: probe[:2]\nreturn pick()",
+    "return (lambda probe: probe[:2])(routes[0].route_token)",
+    "return (lambda *, probe: f'{probe}')(probe=routes[0].route_token)",
+    "pick=lambda p:p[:2]\nreturn list(map(pick,[routes[0].route_token]))",
+    "pick=lambda p:p.startswith('UB')\nreturn list(filter(pick,[routes[0].route_token]))",
+    "return list(map(str, [routes[0].route_token]))",
+    "return sorted(routes,key=repr)",
+    "key=lambda r:r.route_token\nalias=key\nreturn sorted(routes,key=alias)",
+    "pick=lambda v:v\nalias=pick\nreturn alias(routes[0].route_token)[:2]",
+    "pick=lambda: (lambda p:p[:2])\nalias=pick()\nreturn alias(routes[0].route_token)",
+    "return [lambda: x[0] for x in [routes[0].route_token]]",
+    "def pick():\n    x=t\n    return x[:2]\nt=routes[0].route_token\nreturn pick()",
+    "def pick(name):\n    return name[:2]\nreturn pick(name=routes[0].route_token)",
+    "def pick():\n    return t\nt=routes[0].route_token\nalias=pick\nreturn alias()[:2]",
+    "def apply(fn, value):\n    return fn(value)\npick=lambda p:p[:2]\nreturn apply(pick,routes[0].route_token)",
+])
+def test_token_inspection_through_deferred_and_late_capture_is_rejected(source):
+    assert check(source)
+
+
+def test_callbacks_preserve_opaque_identity_forwarding_and_signed_route_ranking():
+    assert not check("""
+        order = sorted(routes, key=lambda x: x.conservative_bw, reverse=True)
+        t = order[0].route_token
+        pick = lambda: t
+        def forward(*, tok=pick()):
+            return TransferEntry(states[0].state_id, tok)
+        return forward()
+    """)
+
+
+def test_declared_tier_also_limits_reads_inside_nested_callbacks():
+    assert not check("rank=lambda snapshot: snapshot.free_pages.value\nreturn rank(views)", tier=1)
+    assert check("rank=lambda snapshot: snapshot.link_bandwidth.value\nreturn rank(views)", tier=1)
+    assert check("read=lambda: v.global_prefix_index\nv=views\nreturn read()", tier=2)

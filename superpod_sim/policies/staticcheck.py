@@ -107,6 +107,8 @@ class _Audit:
         self.problems = set()
         self.alias = {}
         self.functions = {}
+        self.closures = {}
+        self.module_env = {}
         self.classes = {n.name: n for n in root.body if isinstance(n, ast.ClassDef)}
         for node in ast.walk(root):
             if isinstance(node, ast.FunctionDef):
@@ -142,6 +144,11 @@ class _Audit:
         for node in ast.walk(self.root):
             if isinstance(node, (ast.ImportFrom, ast.Import)):
                 self.check_import(node)
+        module_flow = _Flow(self, self.tier, self.module_env, ())
+        for node in self.root.body:
+            if not isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                module_flow.statement(node)
+        module_flow.check_deferred()
         for node in self.root.body:
             if isinstance(node, ast.ClassDef):
                 cap = min(self.tier, CLASS_CAPS.get(node.name, 3))
@@ -168,25 +175,48 @@ class _Audit:
                     self.function(item, cap)
             elif isinstance(node, ast.FunctionDef):
                 self.function(node, self.tier)
-            else:
-                _Flow(self, self.tier, {}, ()).statement(node)
         return tuple(sorted(self.problems))
 
-    def function(self, fn, tier, passed=(), chain=()):
+    def function(self, fn, tier, passed=(), chain=(), *, keywords=None,
+                 captured=None, defaults=None):
         if id(fn) in chain:
             self.error(fn, "recursive processing of policy projections is unsupported")
             return set()
-        args = (fn.args.posonlyargs + fn.args.args)
-        names = [a.arg for a in args if a.arg not in {"self", "cls"}]
-        env = {a.arg: _annotation(a.annotation) | ({ARGS[a.arg]} if a.arg in ARGS else set())
-               for a in args}
-        for n, role in zip(names, ENTRY.get(fn.name, [])):
+        args = fn.args
+        positional = args.posonlyargs + args.args
+        params = positional + args.kwonlyargs
+        names = [a.arg for a in positional if a.arg not in {"self", "cls"}]
+        env = {k: set(v) for k, v in (self.module_env if captured is None else captured).items()}
+        for arg in params:
+            env[arg.arg] = _annotation(arg.annotation) | ({ARGS[arg.arg]} if arg.arg in ARGS else set())
+        for n, roles in (defaults or {}).items():
+            env[n].update(roles)
+        for n, role in zip(names, ENTRY.get(getattr(fn, "name", ""), [])):
             env[n].add(ARGS[role])
         for n, roles in zip(names, passed):
             env[n].update(roles)
+        if args.vararg:
+            env[args.vararg.arg] = {"*" + t for tags in passed[len(names):] for t in tags}
+        elif any(passed[len(names):]):
+            self.error(fn, "cannot bind projected values to an unknown parameter")
+        declared_keywords = {a.arg for a in args.args + args.kwonlyargs}
+        extras = set()
+        for name, tags in (keywords or {}).items():
+            if name in declared_keywords:
+                env[name].update(tags)
+            else:
+                extras.update(tags)
+        if args.kwarg:
+            env[args.kwarg.arg] = {"*" + t for t in extras}
+        elif extras:
+            self.error(fn, "cannot bind projected values to an unknown keyword parameter")
         flow = _Flow(self, tier, env, (*chain, id(fn)))
-        for stmt in fn.body:
-            flow.statement(stmt)
+        if isinstance(fn, ast.Lambda):
+            flow.ret.update(flow.expr(fn.body))
+        else:
+            for stmt in fn.body:
+                flow.statement(stmt)
+        flow.check_deferred()
         return flow.ret
 
 
@@ -194,6 +224,50 @@ class _Flow:
     def __init__(self, audit, tier, env, chain):
         self.audit, self.tier, self.env, self.chain = audit, tier, env, chain
         self.ret = set()
+        self.deferred = []
+
+    def capture(self, fn):
+        args = fn.args
+        positional = args.posonlyargs + args.args
+        defaults = {a.arg: self.expr(d)
+                    for a, d in zip(positional[len(positional) - len(args.defaults):], args.defaults)}
+        defaults.update({a.arg: self.expr(d)
+                         for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None})
+        # Keep just this lexical environment, by reference: closure free names
+        # bind at use time even if an alias was established after definition.
+        tag = f"callable:{len(self.audit.closures)}"
+        self.audit.closures[tag] = (fn, self.env, defaults, self.tier)
+        self.deferred.append(tag)
+        return {tag}
+
+    def call(self, tags, params=(), keywords=None):
+        result = set()
+        for tag in sorted(tags & self.audit.closures.keys()):
+            fn, captured, defaults, declared = self.audit.closures[tag]
+            result.update(self.audit.function(
+                fn, min(declared, self.tier), params, self.chain,
+                keywords=keywords, captured=captured, defaults=defaults,
+            ))
+        return result
+
+    def callback(self, node, tags, supplied):
+        """Audit higher-order uses with the element's provenance, not its type name."""
+        name = _leaf(node)
+        local = tags & self.audit.closures.keys()
+        if local:
+            return self.call(local, supplied)
+        if isinstance(node, ast.Name) and name in self.audit.functions:
+            return set().union(*(self.audit.function(fn, self.tier, supplied, self.chain)
+                                 for fn in self.audit.functions[name]))
+        if any(t.lstrip("*") in {"token", "route"} for group in supplied for t in group):
+            self.fail(node, "cannot pass a route or token to an unresolved callback")
+        return set()
+
+    def check_deferred(self):
+        # Check bodies even when they are not invoked on the visible branches,
+        # including late-bound captured tokens and defaults.
+        for tag in self.deferred:
+            self.call({tag})
 
     def fail(self, node, text):
         self.audit.error(node, text)
@@ -240,7 +314,16 @@ class _Flow:
         if isinstance(n, ast.expr):
             self.expr(n)
             return
-        if isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.Lambda)):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for decorator in n.decorator_list:
+                self.expr(decorator)
+            self.env.setdefault(n.name, set()).update(self.capture(n))
+            return
+        if isinstance(n, (ast.Nonlocal, ast.Global)):
+            self.fail(n, "mutating nonlocal/module bindings is not supported in policies")
+            return
+        if isinstance(n, ast.ClassDef):
+            self.fail(n, "nested policy classes are unsupported")
             return
         for child in ast.iter_child_nodes(n):
             self.statement(child)
@@ -248,6 +331,8 @@ class _Flow:
     def expr(self, n):
         if n is None:
             return set()
+        if isinstance(n, ast.Lambda):
+            return self.capture(n)
         if isinstance(n, ast.Name):
             tags = self.env.get(n.id, set())
             self.gate(n, tags)
@@ -313,9 +398,17 @@ class _Flow:
             return _items(src)
         if isinstance(n, ast.Call):
             name = self.audit.alias.get(_leaf(n.func), _leaf(n.func))
-            self.expr(n.func)
-            args = [self.expr(x) for x in n.args] + [self.expr(x.value) for x in n.keywords]
+            callable_tags = self.expr(n.func)
+            positional = [self.expr(x) for x in n.args]
+            kw = {k.arg: self.expr(k.value) for k in n.keywords}
+            args = positional + list(kw.values())
             alltags = set().union(*args)
+            if callable_tags & self.audit.closures.keys():
+                if None in kw and kw[None]:
+                    self.fail(n, "cannot bind projected values through dynamic keyword expansion")
+                if any(isinstance(arg, ast.Starred) and tags for arg, tags in zip(n.args, positional)):
+                    self.fail(n, "cannot bind projected values through dynamic argument expansion")
+                return self.call(callable_tags, positional, kw)
             if isinstance(n.func, ast.Attribute):
                 subject = self.expr(n.func.value)
                 if name in {"get", "pop", "setdefault"}:
@@ -326,22 +419,17 @@ class _Flow:
                     return {"*" + x for x in subject}
                 if name in {"keys", "index", "count"} and "token" in subject:
                     self.fail(n, "cannot extract a string index from a route token")
-            if args and name in {"sorted", "min", "max", "filter", "map"}:
-                keys = [k.value for k in n.keywords if k.arg == "key"]
-                for key in keys:
-                    item = _items(args[0])
-                    if isinstance(key, ast.Lambda) and key.args.args:
-                        outer = self.env
-                        self.env = {**self.env, key.args.args[0].arg: item}
-                        score = self.expr(key.body)
-                        self.env = outer
-                    elif isinstance(key, ast.Name) and key.id in self.audit.functions:
-                        score = set().union(*(self.audit.function(f, self.tier, [item], self.chain)
-                                              for f in self.audit.functions[key.id]))
-                    else:
-                        score = set()
-                    if any(x.lstrip("*") == "token" for x in score):
-                        self.fail(n, "cannot use opaque token text as an ordering key")
+            if positional and name in {"sorted", "min", "max"} and "key" in kw:
+                key = next(k.value for k in n.keywords if k.arg == "key")
+                score = self.callback(key, kw["key"], [_items(positional[0])])
+                if any(x.lstrip("*") == "token" for x in score):
+                    self.fail(n, "cannot use opaque token text as an ordering key")
+            if len(positional) >= 2 and name in {"map", "filter"}:
+                mapped = self.callback(n.args[0], positional[0],
+                                       [_items(tags) for tags in positional[1:]])
+                if name == "filter":
+                    return positional[1]
+                return {"*" + t for t in mapped}
             if name in {"enumerate", "zip"} and args:
                 return {"**" + t for arr in args for t in _items(arr)}
             if alltags and name in {"str", "bytes", "repr", "format", "ascii"}:
@@ -359,7 +447,8 @@ class _Flow:
             if name in {"min", "max"} and args:
                 return _items(args[0]) | args[0]
             if alltags and name in self.audit.functions and name not in {"place", "allocate", "select_prefix"}:
-                return set().union(*(self.audit.function(fn, self.tier, args, self.chain)
+                return set().union(*(self.audit.function(fn, self.tier, positional, self.chain,
+                                                          keywords=kw)
                                      for fn in self.audit.functions[name]))
             if any(x.lstrip("*") == "token" for x in alltags):
                 # Hashing for identity and forwarding the issued token are OK.
@@ -394,7 +483,7 @@ class _Flow:
         if (("token" in tags and isinstance(n, (ast.BinOp, ast.UnaryOp))) or
                 (tags and isinstance(n, ast.FormattedValue))):
             self.fail(n, "cannot transform/format opaque route token")
-        return tags if isinstance(n, ast.BoolOp) else set()
+        return tags if isinstance(n, (ast.BoolOp, ast.Starred, ast.Await, ast.Yield, ast.YieldFrom)) else set()
 
 
 def audit_source(source: str, tier, *, module: str = "<policy>", class_tiers=None):

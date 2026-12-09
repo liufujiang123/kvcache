@@ -54,11 +54,11 @@ def test_proposal_conflict_stale_one_shot_and_failed_cpu_charge():
     b = ProposalBroker(s, "cpu", policy_cost_ns=109)
     scope = Scope(states=frozenset({"x"}), routes=frozenset({"a", "b"}),
                   state_route_pairs=frozenset({("x", "a"), ("x", "b")}))
-    x = b.issue(2, scope)
+    x = b.issue(2, scope, action="place")
     conflict = TransferPlan((TransferEntry("x", "a"), TransferEntry("x", "b")))
     assert b.consume(x, 2, conflict, action="place").code is Code.CONFLICT
     assert b.consume(x, 2, conflict, action="place").code is Code.STALE
-    y = b.issue(2, scope)
+    y = b.issue(2, scope, action="allocate")
     assert b.consume(y, 3, Grant(), action="allocate").code is Code.STALE
     out = []
     b.invoke(action="allocate", scope=Scope(), generation=lambda: 4, decide=Grant,
@@ -94,8 +94,52 @@ def test_cross_proposal_conflicts_in_same_tick_do_not_admit_both():
     b = ProposalBroker(sim, "policy")
     scope = Scope(states=frozenset({"x"}), routes=frozenset({"y"}))
     p = TransferPlan((TransferEntry("x", "y"),))
-    a, c = b.issue(0, scope), b.issue(0, scope)
+    a, c = b.issue(0, scope, action="place"), b.issue(0, scope, action="place")
     assert b.consume(a, 0, p, action="place").code is Code.ACCEPTED
     assert b.consume(c, 0, p, action="place").code is Code.CONFLICT
     sim.run(1)
-    assert b.consume(b.issue(0, scope), 0, p, action="place").code is Code.ACCEPTED
+    assert b.consume(b.issue(0, scope, action="place"), 0, p, action="place").code is Code.ACCEPTED
+
+
+def test_global_view_filters_the_index_itself_and_will_not_issue_to_placement():
+    from pytest import raises
+
+    from superpod_sim.frozen.views import PrefixStatus
+    from superpod_sim.policies.gateway import policy_view
+
+    sim = SimKernel()
+    scopes = {"ready_prefixes": (PrefixStatus("present", "here", True),
+                                 PrefixStatus("hidden", "there", True),
+                                 PrefixStatus("writing", "here", False))}
+    with raises(PermissionError, match="exclusive"):
+        policy_view(sim, "L3_full", role="placement", scopes=scopes)
+    assert not hasattr(policy_view(sim, "L1_state", role="reuse", scopes=scopes),
+                       "global_prefix_index")
+    allowed = (ReadyBundle("present", 32), ReadyBundle("writing", 32))
+    view = policy_view(sim, "L3_full", role="reuse", scopes=scopes, allowed_global_bundles=allowed)
+    assert view.global_prefix_index.value == (PrefixStatus("present", "here", True),)
+
+
+def test_late_physical_failure_keeps_wire_bytes_without_partial_publication():
+    from superpod_sim.simkernel.transfers import Leg, Route
+
+    sim = SimKernel()
+    sim.add_bandwidth("link", 10**9)
+    sim.add_slots("dma", 1, queue_depth=0)
+    mode = CopyMode.REGISTERED_ASYNC
+    route = Route("issued", "src", "dst", mode, (Leg((("link", 1),), (("dma", 1),)),))
+    sim.register_route(route)
+    intent = CopyIntent(CopyPlan("src", "dst", 4096, 0, (), "issued", mode))
+    finished = []
+    handles = transfer_batch(sim, (intent, intent), finish=lambda *x: finished.append(x))
+    sim.run()
+    assert [sim.copy_status(h) for h in handles] == ["completed", "failed"]
+    assert finished == [(False, handles)] and sim.record.resource_bytes["link"] == 4096
+    assert not any(e["event"] == "publish" for e in sim.record.events)
+
+
+def test_receipt_cannot_be_rebound_to_a_different_action():
+    broker = ProposalBroker(SimKernel(), "cpu")
+    ticket = broker.issue(18, Scope(), action="allocate")
+    assert broker.consume(ticket, 18, TransferPlan(), action="place").code is Code.OUT_OF_SCOPE
+    assert broker.consume(ticket, 18, Grant(), action="allocate").code is Code.STALE

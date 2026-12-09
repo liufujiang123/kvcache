@@ -7,7 +7,8 @@ from enum import StrEnum
 from itertools import count
 
 from ..frozen import engine_api as api
-from ..runtime.authorization import authorize_copy_route
+from ..frozen.views import PrefixStatus
+from ..runtime.authorization import PolicyArgumentIssuer, authorize_copy_route
 from .contracts import (
     Grant, LocalReadyEntry, ReclaimPlan, RestorePlan, RouteInfo, TransferEntry,
     TransferPlan, Wait, WaitReason,
@@ -53,6 +54,23 @@ def global_ready(tier, role, records, *, input_tokens):
     ))
 
 
+def policy_view(sim, tier, *, role, scopes=None, allowed_global_bundles=()):
+    """Issue exact tier view through a role guard; no L3 index from an unscoped list."""
+    if role not in {"allocation", "placement", "reuse"}:
+        raise PermissionError("unknown P4 policy role")
+    if tier == "L3_full" and role != "reuse":
+        raise PermissionError("the L3 global index is exclusive to consistency-aware reuse")
+    scoped = dict(scopes or {})
+    if "ready_prefixes" in scoped:
+        ids = {b.bundle_id for b in allowed_global_bundles if type(b) is api.ReadyBundle}
+        scoped["ready_prefixes"] = tuple(
+            r for r in scoped["ready_prefixes"]
+            if tier == "L3_full" and role == "reuse" and type(r) is PrefixStatus
+            and r.ready is True and r.prefix_id in ids
+        )
+    return PolicyArgumentIssuer(sim, tier)._view(scoped)
+
+
 class FabricIssuer:
     """Bind RouteInfo to real topology-issued routes without interpreting tokens.
 
@@ -62,10 +80,19 @@ class FabricIssuer:
     def __init__(self, sim, topology):
         self.sim, self.topology = sim, topology
         self._routes = {}
+        self._attested = {}
 
     def install(self, src, dst, mode, **kwargs):
         route = self.topology.install_route(self.sim, src, dst, mode, **kwargs)
         self._routes[route.token] = route
+        # Bind the invariant fields using the Fabric route object at issuance,
+        # never inferred from the serialized token. Rate is refreshed per view.
+        ledger = self.sim.resources.bandwidth
+        demands = tuple((name, coef) for leg in route.legs for name, coef in leg.demand)
+        planes = sorted({ledger[name].plane for name, _ in demands if ledger[name].plane})
+        directional = {ledger[name].direction for name, _ in demands if ledger[name].plane}
+        direction = "out" if "out" in directional else ("in" if "in" in directional else "local")
+        self._attested[route.token] = ("+".join(planes) or "local", direction, demands)
         return route.token
 
     def route(self, token):
@@ -86,15 +113,12 @@ class FabricIssuer:
             if route is None or not authorize_copy_route(
                     self.sim, route_token=token, src=route.src, dst=route.dst, mode=route.mode).allowed:
                 continue
-            demands = [(name, coeff) for leg in route.legs for name, coeff in leg.demand]
+            plane, direction, demands = self._attested[token]
             if not demands:
                 continue
-            planes = sorted({ledger[name].plane for name, _ in demands if ledger[name].plane})
             residual = min(max(0, ledger[name].capacity_Bps - current.get(name, 0)) // coeff
                            for name, coeff in demands)
-            directional = {ledger[name].direction for name, _ in demands if ledger[name].plane}
-            direction = "out" if "out" in directional else ("in" if "in" in directional else "local")
-            result.append(RouteInfo(token, "+".join(planes) or "local", direction, int(residual)))
+            result.append(RouteInfo(token, plane, direction, int(residual)))
         return tuple(result)
 
 
@@ -140,10 +164,12 @@ class ProposalBroker:
         self._accepted_tick = None
         self._accepted_keys = set()
 
-    def issue(self, generation: int, scope: Scope):
+    def issue(self, generation: int, scope: Scope, *, action: str):
+        if action not in {"allocate", "place", "reuse"}:
+            raise ValueError("unrecognized proposal action")
         self._issued = {k: v for k, v in self._issued.items() if v[0] == self.sim.now_ns}
         serial = next(self._serials)
-        self._issued[serial] = (self.sim.now_ns, generation, scope)
+        self._issued[serial] = (self.sim.now_ns, generation, scope, action)
         return serial
 
     @staticmethod
@@ -155,6 +181,8 @@ class ProposalBroker:
         if record is None or record[:2] != (self.sim.now_ns, generation):
             return Receipt(Code.STALE, True)
         scope = record[2]
+        if action != record[3]:
+            return Receipt(Code.OUT_OF_SCOPE)
         if action == "allocate" and type(plan) in (Grant, Wait, ReclaimPlan):
             if type(plan) is Wait:
                 if plan.reason is not None and type(plan.reason) is not WaitReason:
@@ -206,7 +234,7 @@ class ProposalBroker:
                decide, apply, revalidate=lambda _: True, request=None):
         """Even exceptions/rejections never bypass the fixed virtual CPU charge."""
         def with_cpu():
-            serial = self.issue(generation(), scope)
+            serial = self.issue(generation(), scope, action=action)
             try:
                 plan = decide()
             except Exception:
