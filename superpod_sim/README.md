@@ -1,24 +1,40 @@
-# Superpod simulator: P0 contract v1.0
+# Superpod simulator: T2 kernel and hardware profiles
 
-This directory contains typed API stubs, a synthetic four-NPU lab profile, and
-hand-derived golden fixtures. It does not implement the event loop, bandwidth
-solver, runtime policy sandbox, or a hardware benchmark. The P1 and P2
-implementation is not part of this review.
+CPU-only discrete-event simulation for Ascend 950 research, not a hardware
+emulator or a 950 performance claim. P1 models ordered events, CPU and device
+resources, flow-level contention, copy lifecycles and deterministic accounting.
+P2 generates explicit resource graphs and separates published specifications,
+public workload measurements and assumed effective rates. T1's frozen APIs and
+goldens are unchanged. Serving runtime, persistent inference state, and policy
+implementations are later stages.
 
 From the repository root, with Python 3.11 or newer:
 
 ```sh
-python -m pip install -e './superpod_sim[test]'
-python -m pytest -q superpod_sim/tests
+python -m pip install './superpod_sim[test]'
+python -m pytest -q -W error
+mkdir -p t2-results
+python -m superpod_sim.experiments.t2_saturation --enforce-lab4-gate \
+  --output t2-results/benchmark.json --traces t2-results
 ```
 
-- `frozen/views.py`: versioned read-only L0–L3 observation contracts.
-- `frozen/engine_api.py`: abstract operations and strategy contracts, including
-  the completion notification and fence-state query.
-- `params/lab4.yaml` and `tests/golden/`: synthetic inputs and analytical
-  expected values, not simulated or measured hardware performance.
-- `tests/test_contract_diff.py`: independent literal projection of the v1.0
-  decision into Python types and signatures, not a byte comparison of prose.
+- `simkernel/`: event kernel, exact weighted progressive filling and resource
+  accounts. `topology/` and `fabric/`: profile graph, directed routes, and
+  parameter evidence. `frozen/`: signed T1 interfaces.
+- See [T2 verification and handoffs](T2_NOTES.md) for the gate and deviations.
+- The three hand-calculated `tests/golden/` fixtures are synthetic. Their
+  expected ticks have not changed.
+- The wall-clock diagnostic times submission plus event processing with trace
+  capture on, excluding YAML/graph/route setup; the report also records a
+  separate ratio including setup. Output writing and comparisons are not
+  timed. Both profiles exercise the same four devices and eight colliding
+  copies. The declared lab-4 gate is the 1 GiB row (10×); 16 and 64 MiB rows
+  show sensitivity. The atlas950-64 row is **not** a 64-active-rank scale
+  result. No measured physical device takes part in this benchmark.
+- Public [HIXL batch results](https://gitcode.com/cann/hixl/blob/cd4c5e86f5ca5a654226b0a677eb07915540e03c/benchmarks/performance_en.md)
+  apply only to their measured protocol, direction, concurrency, and
+  single-machine scope. They do not supply individual copy latency or
+  automatically calibrate the modeled UB fabric.
 
 ## T1 disposition register
 
@@ -37,8 +53,8 @@ python -m pytest -q superpod_sim/tests
 The explicitly enumerated seven CopyPlan fields take precedence over the
 checklist shorthand “六字段”. The legacy `Fence(h) -> int` stub is retained
 in the [P0 draft revision](https://github.com/liufujiang123/kvcache/blob/1cdd711ea4af6579e06b830778be1ed70ea3df3c/superpod_sim/frozen/engine_api.py),
-not as a v1.0 execution method. This review adds no executable kernel, and
-the original v0.9 inputs were not edited.
+not as a v1.0 execution method. The T1 review revision contains no
+executable kernel, and the original v0.9 inputs were not edited.
 
 ## P1 / P4 移交（不属 P0 实现）
 
