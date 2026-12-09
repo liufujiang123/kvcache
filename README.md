@@ -13,6 +13,6 @@ python3 -B -m kv950.replay
 - `reuse.py`: model/layout/token compatibility, atomic manifest publication, pinning and physical reclaim accounting.
 - `policy.py`: isolated, topology-cost-aware admission/eviction scoring primitives.
 
-The counterexample replay shows why an occupied mixed-type page may strand otherwise free bytes, and why the longest valid prefix need not be the cheapest after route queueing. It is a deterministic sensitivity check, not a throughput/latency benchmark.
+The synthetic replay demonstrates stranded bytes in partially used type-owned pages and scenarios where the longest valid prefix is not cheapest after route queueing. It does not measure throughput or latency on hardware.
 
 The reference modules are not a concurrent distributed allocator. The producer must attest real tensors and coverage before publishing. Model-data copying, correctness on device, COW, remote registration, P/D handoff, and hardware measurements are not implemented. Platform integration should opt into explicit measured routes; remote dereferencing is not assumed.

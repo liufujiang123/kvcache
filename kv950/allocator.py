@@ -13,9 +13,10 @@ class PagePlan:
 
 def plan_pages(units: Mapping[str, int], alignment: int, lcm_limit: int) -> PagePlan:
     """Use a common page only as long as its size stays within the bound."""
-    if not units or alignment <= 0 or lcm_limit < alignment:
+    if (not units or type(alignment) is not int or type(lcm_limit) is not int
+            or alignment <= 0 or lcm_limit < alignment):
         raise ValueError("need state types and 0 < alignment <= lcm_limit")
-    if any(size <= 0 for size in units.values()):
+    if any(type(size) is not int or size <= 0 for size in units.values()):
         raise ValueError("state sizes must be positive")
     page = alignment
     for size in units.values():
@@ -44,7 +45,7 @@ class ElasticAllocator:
 
     def __init__(self, capacity: int, units: Mapping[str, int], *, alignment: int = 4096,
                  lcm_limit: int = 2 * 1024 * 1024):
-        if capacity <= 0:
+        if type(capacity) is not int or capacity <= 0:
             raise ValueError("capacity must be positive")
         self._units = dict(units)
         self.plan = plan_pages(self._units, alignment, lcm_limit)

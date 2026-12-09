@@ -1,4 +1,5 @@
 import unittest
+from kv950.reuse import Component, Prefix, PrefixCache
 from kv950.replay import RestoreCandidate, choose, page_pressure, restore_sweep
 
 
@@ -17,3 +18,12 @@ class ReplayTest(unittest.TestCase):
     def test_negative_cost_rejected(self):
         with self.assertRaises(ValueError):
             choose([RestoreCandidate(0, -1, 1)])
+
+    def test_malformed_component_never_publishes(self):
+        prefix = Prefix("model", "layout", (1,))
+        for allocation, size in (("a", 1.5), ("a", True), ("", 2)):
+            cache = PrefixCache({"state"})
+            with self.assertRaises(ValueError):
+                cache.publish(prefix, [Component(prefix, "state", allocation, size)])
+            with cache.pin_longest(prefix) as hit:
+                self.assertIsNone(hit)

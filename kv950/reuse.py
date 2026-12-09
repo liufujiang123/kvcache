@@ -42,7 +42,9 @@ class PrefixCache:
         items = tuple(components)
         if (not prefix.tokens or len(items) != len(self.required_roles)
                 or {c.role for c in items} != self.required_roles
-                or any(c.prefix != prefix or c.nbytes <= 0 for c in items)):
+                or any(c.prefix != prefix or type(c.nbytes) is not int or c.nbytes <= 0
+                       or not isinstance(c.allocation, str) or not c.allocation
+                       for c in items)):
             raise ValueError("incomplete or incompatible prefix bundle")
         sizes = {}
         for c in items:
