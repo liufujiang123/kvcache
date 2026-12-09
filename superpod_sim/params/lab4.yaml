@@ -1,0 +1,476 @@
+# Synthetic explore-only profile: 2 NUMA domains, 4 NPUs, and 2 UB planes.
+# All rates are decimal byte/second. No parameter is a hardware measurement.
+# Reference limits do NOT supply a fallback effective service rate.
+schema_version: 1
+profile: lab-4
+mode: explore
+parameters:
+  cpu_numa_domain_count:
+    value: 2
+    unit: "count"
+    scope: "lab-4"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_cores_per_numa:
+    value: 8
+    unit: "count"
+    scope: "NUMA domain"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_scheduler_workers_per_numa:
+    value: 2
+    unit: "count"
+    scope: "NUMA domain"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_submit_workers_per_numa:
+    value: 2
+    unit: "count"
+    scope: "NUMA domain"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_completion_workers_per_numa:
+    value: 1
+    unit: "count"
+    scope: "NUMA domain"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_tokenize_ns_per_token:
+    value: 2500
+    unit: "ns/token"
+    scope: "CPU worker"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_batch_setup_ns:
+    value: 12000
+    unit: "ns"
+    scope: "CPU scheduler worker"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_launch_ns:
+    value: 5000
+    unit: "ns"
+    scope: "CPU submit worker"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_registration_ns:
+    value: 20000
+    unit: "ns"
+    scope: "CPU submit worker"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cpu_completion_ns:
+    value: 5000
+    unit: "ns"
+    scope: "CPU completion worker"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ddr_capacity_per_numa:
+    value: 128000000000
+    unit: "B"
+    scope: "NUMA domain"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ddr_pinned_staging_capacity_per_numa:
+    value: 4000000000
+    unit: "B"
+    scope: "NUMA domain; subset of DDR capacity"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ddr_read_rate:
+    value: 90000000000
+    unit: "B/s"
+    scope: "NUMA memory controller"
+    direction: "read"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ddr_write_rate:
+    value: 65000000000
+    unit: "B/s"
+    scope: "NUMA memory controller"
+    direction: "write"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ddr_shared_rate:
+    value: 110000000000
+    unit: "B/s"
+    scope: "NUMA memory controller"
+    direction: "shared_read_write"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  numa_bridge_rate:
+    value: 30000000000
+    unit: "B/s"
+    scope: "synthetic NUMA bridge, per direction"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  numa_bridge_latency:
+    value: 500
+    unit: "ns"
+    scope: "synthetic NUMA bridge, per direction"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  npu_count:
+    value: 4
+    unit: "count"
+    scope: "lab-4, simulated 950DT-like devices"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  npu_numa_binding:
+    value: {"npu0":"numa0","npu1":"numa0","npu2":"numa1","npu3":"numa1"}
+    unit: "device_to_numa"
+    scope: "lab-4"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  aicpu_slots_per_npu:
+    value: 1
+    unit: "count"
+    scope: "NPU, not host CPU"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  npu_stream_slots:
+    value: 4
+    unit: "count"
+    scope: "NPU"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  cube_service_rate:
+    value: 180000000000000
+    unit: "FLOP/s"
+    scope: "NPU synthetic FP16 compute service proxy"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  vector_service_rate:
+    value: 12000000000000
+    unit: "FLOP/s"
+    scope: "NPU synthetic vector compute service proxy"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  hbm_capacity_per_npu:
+    value: 96000000000
+    unit: "B"
+    scope: "NPU"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  hbm_reserved_per_npu:
+    value: 16000000000
+    unit: "B"
+    scope: "NPU, synthetic weights and workspace reservation"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  hbm_read_rate:
+    value: 2500000000000
+    unit: "B/s"
+    scope: "NPU HBM controller"
+    direction: "read"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  hbm_write_rate:
+    value: 2000000000000
+    unit: "B/s"
+    scope: "NPU HBM controller"
+    direction: "write"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  hbm_shared_rate:
+    value: 3200000000000
+    unit: "B/s"
+    scope: "NPU HBM controller"
+    direction: "shared_read_write"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  dma_send_slots:
+    value: 2
+    unit: "count"
+    scope: "NPU DMA descriptors"
+    direction: "out"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  dma_receive_slots:
+    value: 2
+    unit: "count"
+    scope: "NPU DMA descriptors"
+    direction: "in"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  dma_queue_depth:
+    value: 16
+    unit: "count"
+    scope: "NPU DMA pending submissions"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  dma_setup_latency:
+    value: 4000
+    unit: "ns"
+    scope: "NPU DMA descriptor"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  host_device_path_rate:
+    value: 50000000000
+    unit: "B/s"
+    scope: "synthetic local DDR-to-NPU path, protocol unspecified"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  host_device_path_latency:
+    value: 1500
+    unit: "ns"
+    scope: "synthetic local DDR-to-NPU path, protocol unspecified"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_plane_count:
+    value: 2
+    unit: "count"
+    scope: "lab-4"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_plane_membership:
+    value: {"ub0":["npu0","npu1","npu2","npu3"],"ub1":["npu0","npu1","npu2","npu3"]}
+    unit: "plane_to_devices"
+    scope: "synthetic lab-4"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_port_payload_rate:
+    value: 100000000000
+    unit: "B/s"
+    scope: "synthetic UB port, per direction"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_port_latency:
+    value: 1000
+    unit: "ns"
+    scope: "synthetic UB port, per direction"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_endpoint_injection_rate:
+    value: 150000000000
+    unit: "B/s"
+    scope: "synthetic UB endpoint; shared by egress planes"
+    direction: "out"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_endpoint_ejection_rate:
+    value: 150000000000
+    unit: "B/s"
+    scope: "synthetic UB endpoint; shared by ingress planes"
+    direction: "in"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  ub_switch_egress_rate:
+    value: 100000000000
+    unit: "B/s"
+    scope: "synthetic UB switch shared by flows using the same egress"
+    direction: "out"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  local_copy_enabled:
+    value: true
+    unit: "bool"
+    scope: "synthetic HBM local copy"
+    direction: "n/a"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  registered_async_copy_enabled:
+    value: true
+    unit: "bool"
+    scope: "synthetic registered HBM endpoints, not a real permission grant"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  staged_copy_enabled:
+    value: true
+    unit: "bool"
+    scope: "synthetic explicit two-stage copy via pinned DDR"
+    direction: "each_direction"
+    source: "P0: synthetic scenario assumption, not measured"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "low"
+    label: "ASSUMED"
+  device_initiated_copy_enabled:
+    value: false
+    unit: "bool"
+    scope: "disabled in lab-4 (hardware support not inferred)"
+    direction: "each_direction"
+    source: "P0: capability deliberately unavailable in this synthetic profile"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "high"
+    label: "UNSUPPORTED"
+  mapped_remote_load_store_enabled:
+    value: false
+    unit: "bool"
+    scope: "disabled in lab-4 (hardware support not inferred)"
+    direction: "each_direction"
+    source: "P0: capability deliberately unavailable in this synthetic profile"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "high"
+    label: "UNSUPPORTED"
+  remote_ddr_access_enabled:
+    value: false
+    unit: "bool"
+    scope: "disabled in lab-4 (hardware support not inferred)"
+    direction: "each_direction"
+    source: "P0: capability deliberately unavailable in this synthetic profile"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "high"
+    label: "UNSUPPORTED"
+  cross_superpod_roce_enabled:
+    value: false
+    unit: "bool"
+    scope: "not part of lab-4"
+    direction: "each_direction"
+    source: "P0: capability deliberately unavailable in this synthetic profile"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "high"
+    label: "UNSUPPORTED"
+  nvme_backing_enabled:
+    value: false
+    unit: "bool"
+    scope: "not part of lab-4"
+    direction: "n/a"
+    source: "P0: capability deliberately unavailable in this synthetic profile"
+    source_version: "lab-4 P0 v0.1"
+    confidence: "high"
+    label: "UNSUPPORTED"
+reference_limits:
+  hbm_950dt_capacity:
+    value: 96000000000
+    unit: "B"
+    scope: "public Ascend 950DT device capacity reference"
+    direction: "n/a"
+    source: "https://support.huaweicloud.com/resmgmt-modelarts/resmgmt-a5_0002.html"
+    source_version: "A5 ModelArts documentation, as cited in Design v0.1"
+    confidence: "high"
+    label: "SPEC_PEAK"
+  hbm_950dt_peak:
+    value: 4000000000000
+    unit: "B/s"
+    scope: "public Ascend 950DT device memory bandwidth reference"
+    direction: "aggregate_direction_unspecified"
+    source: "https://support.huaweicloud.com/resmgmt-modelarts/resmgmt-a5_0002.html"
+    source_version: "A5 ModelArts documentation, as cited in Design v0.1"
+    confidence: "high"
+    label: "SPEC_PEAK"
+  atlas950_64_ub_peak_per_npu:
+    value: 1680000000000
+    unit: "B/s"
+    scope: "per-device aggregate UB reference in one 64-NPU cabinet"
+    direction: "bidirectional_aggregate"
+    source: "https://www.hiascend.com/en-sg/hardware/cluster"
+    source_version: "Atlas 950 cluster product page, as cited in Design v0.1"
+    confidence: "high"
+    label: "SPEC_PEAK"
